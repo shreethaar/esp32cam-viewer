@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32-CAM Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+            animation: fadeIn 0.5s;
+        }
+        
+        .header h1 {
+            font-size: 36px;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .header p {
+            font-size: 16px;
+            opacity: 0.9;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 30px;
+            max-width: 900px;
+            width: 100%;
+            animation: slideUp 0.5s;
+        }
+        
+        .connection-panel {
+            margin-bottom: 20px;
+        }
+        
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        
+        input {
+            flex: 1;
+            min-width: 200px;
+            padding: 14px 18px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: monospace;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        button {
+            padding: 14px 28px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            white-space: nowrap;
+        }
+        
+        button:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        button.disconnect {
+            background: #e74c3c;
+        }
+        
+        button.disconnect:hover {
+            background: #c0392b;
+        }
+        
+        .video-container {
+            position: relative;
+            background: #000;
+            border-radius: 15px;
+            overflow: hidden;
+            min-height: 400px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #videoStream {
+            width: 100%;
+            height: auto;
+            display: none;
+        }
+        
+        .placeholder {
+            color: #999;
+            font-size: 18px;
+            text-align: center;
+            padding: 40px;
+        }
+        
+        .placeholder .icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+        
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        
+        .status-bar.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status-bar.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .status-bar.connecting {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-bar.connected .status-dot {
+            background: #28a745;
+        }
+        
+        .status-bar.connecting .status-dot {
+            background: #ffc107;
+        }
+        
+        .status-bar.disconnected .status-dot {
+            background: #dc3545;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .stat-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #333;
+        }
+        
+        .info-box {
+            background: #e8f4f8;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+            font-size: 13px;
+            color: #555;
+        }
+        
+        .info-box strong {
+            color: #2196F3;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        @keyframes slideUp {
+            from { 
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to { 
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        @media (max-width: 600px) {
+            .header h1 {
+                font-size: 28px;
+            }
+            
+            .input-group {
+                flex-direction: column;
+            }
+            
+            input, button {
+                width: 100%;
+            }
+            
+            .stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📹 ESP32-CAM Live Viewer</h1>
+        <p>Remote Door Camera Streaming</p>
+    </div>
+    
+    <div class="container">
+        <div class="connection-panel">
+            <div class="input-group">
+                <input 
+                    type="text" 
+                    id="deviceId" 
+                    placeholder="Enter Device ID (e.g., 240AC45BD100)"
+                    value="">
+                <button id="connectBtn" onclick="toggleConnection()">
+                    Connect
+                </button>
+            </div>
+        </div>
+        
+        <div class="video-container">
+            <img id="videoStream" alt="Video Stream">
+            <div class="placeholder" id="placeholder">
+                <div class="icon">📷</div>
+                <div>Enter your camera's Device ID and click Connect</div>
+            </div>
+        </div>
+        
+        <div id="statusBar" class="status-bar disconnected">
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span id="statusText">Disconnected</span>
+            </div>
+            <span id="serverUrl">-</span>
+        </div>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-label">FPS</div>
+                <div class="stat-value" id="fps">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Frames</div>
+                <div class="stat-value" id="frameCount">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Frame Size</div>
+                <div class="stat-value" id="frameSize">0 KB</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Latency</div>
+                <div class="stat-value" id="latency">0 ms</div>
+            </div>
+        </div>
+        
+        <div class="info-box">
+            <strong>💡 How to use:</strong><br>
+            1. Make sure your ESP32-CAM is powered on and connected to WiFi<br>
+            2. Enter the Device ID shown in the ESP32 Serial Monitor<br>
+            3. Click "Connect" to start viewing the live stream<br>
+            4. The stream connects through the cloud relay server
+        </div>
+    </div>
+
+    <script>
+        const WS_SERVER = 'wss://esp32cam-relay-server.onrender.com/ws';
+        
+        let ws = null;
+        let isConnected = false;
+        let frameCount = 0;
+        let fps = 0;
+        let fpsFrames = 0;
+        let fpsStartTime = Date.now();
+        let lastFrameTime = Date.now();
+        let reconnectAttempts = 0;
+        let maxReconnectAttempts = 5;
+
+        // Load saved device ID from localStorage
+        window.addEventListener('load', () => {
+            const savedId = localStorage.getItem('esp32cam_device_id');
+            if (savedId) {
+                document.getElementById('deviceId').value = savedId;
+            }
+        });
+
+        function updateStatus(message, className) {
+            const statusBar = document.getElementById('statusBar');
+            const statusText = document.getElementById('statusText');
+            statusBar.className = 'status-bar ' + className;
+            statusText.textContent = message;
+        }
+
+        function updateStats(frameSize) {
+            frameCount++;
+            fpsFrames++;
+            
+            // Update frame count and size
+            document.getElementById('frameCount').textContent = frameCount;
+            document.getElementById('frameSize').textContent = (frameSize / 1024).toFixed(1) + ' KB';
+            
+            // Calculate FPS (every second)
+            const now = Date.now();
+            if (now - fpsStartTime >= 1000) {
+                fps = fpsFrames;
+                fpsFrames = 0;
+                fpsStartTime = now;
+                document.getElementById('fps').textContent = fps;
+            }
+            
+            // Calculate latency (time since last frame)
+            const latency = now - lastFrameTime;
+            document.getElementById('latency').textContent = latency;
+            lastFrameTime = now;
+        }
+
+        function toggleConnection() {
+            if (isConnected) {
+                disconnect();
+            } else {
+                connect();
+            }
+        }
+
+        function connect() {
+            const deviceId = document.getElementById('deviceId').value.trim();
+            
+            if (!deviceId) {
+                alert('Please enter a Device ID');
+                return;
+            }
+            
+            // Validate device ID format (12 hex characters)
+            if (!/^[0-9A-Fa-f]{12}$/.test(deviceId)) {
+                alert('Invalid Device ID format. Should be 12 hexadecimal characters (e.g., 240AC45BD100)');
+                return;
+            }
+            
+            // Save device ID to localStorage
+            localStorage.setItem('esp32cam_device_id', deviceId);
+            
+            updateStatus('Connecting...', 'connecting');
+            document.getElementById('connectBtn').disabled = true;
+            
+            const wsUrl = `${WS_SERVER}?id=${deviceId}`;
+            document.getElementById('serverUrl').textContent = 'Connecting...';
+            
+            try {
+                ws = new WebSocket(wsUrl);
+                ws.binaryType = 'arraybuffer';
+                
+                ws.onopen = function() {
+                    console.log('[WS] Connected to server');
+                    isConnected = true;
+                    reconnectAttempts = 0;
+                    updateStatus('Connected & Streaming', 'connected');
+                    document.getElementById('serverUrl').textContent = WS_SERVER;
+                    document.getElementById('connectBtn').textContent = 'Disconnect';
+                    document.getElementById('connectBtn').className = 'disconnect';
+                    document.getElementById('connectBtn').disabled = false;
+                    document.getElementById('placeholder').style.display = 'none';
+                    document.getElementById('videoStream').style.display = 'block';
+                    
+                    // Reset stats
+                    frameCount = 0;
+                    fpsFrames = 0;
+                    fpsStartTime = Date.now();
+                    lastFrameTime = Date.now();
+                };
+                
+                ws.onmessage = function(event) {
+                    const arrayBuffer = event.data;
+                    const blob = new Blob([arrayBuffer], {type: 'image/jpeg'});
+                    const url = URL.createObjectURL(blob);
+                    
+                    const img = document.getElementById('videoStream');
+                    const oldUrl = img.src;
+                    img.onload = function() {
+                        if (oldUrl && oldUrl.startsWith('blob:')) {
+                            URL.revokeObjectURL(oldUrl);
+                        }
+                    };
+                    img.src = url;
+                    
+                    updateStats(arrayBuffer.byteLength);
+                };
+                
+                ws.onerror = function(error) {
+                    console.error('[WS] Error:', error);
+                    updateStatus('Connection Error', 'disconnected');
+                    document.getElementById('connectBtn').disabled = false;
+                };
+                
+                ws.onclose = function(event) {
+                    console.log('[WS] Disconnected:', event.code, event.reason);
+                    isConnected = false;
+                    
+                    if (reconnectAttempts < maxReconnectAttempts && event.code !== 1000) {
+                        // Attempt to reconnect (unless it was a normal closure)
+                        reconnectAttempts++;
+                        updateStatus(`Reconnecting... (${reconnectAttempts}/${maxReconnectAttempts})`, 'connecting');
+                        setTimeout(() => {
+                            if (!isConnected) connect();
+                        }, 3000);
+                    } else {
+                        updateStatus('Disconnected', 'disconnected');
+                        document.getElementById('serverUrl').textContent = '-';
+                        document.getElementById('connectBtn').textContent = 'Connect';
+                        document.getElementById('connectBtn').className = '';
+                        document.getElementById('connectBtn').disabled = false;
+                        document.getElementById('placeholder').style.display = 'block';
+                        document.getElementById('videoStream').style.display = 'none';
+                        document.getElementById('fps').textContent = '0';
+                        
+                        if (reconnectAttempts >= maxReconnectAttempts) {
+                            alert('Failed to connect after multiple attempts. Please check:\n' +
+                                  '1. ESP32-CAM is powered on\n' +
+                                  '2. ESP32-CAM is connected to WiFi\n' +
+                                  '3. Device ID is correct\n' +
+                                  '4. Server is running');
+                            reconnectAttempts = 0;
+                        }
+                    }
+                };
+                
+            } catch (error) {
+                console.error('[WS] Connection failed:', error);
+                updateStatus('Connection Failed', 'disconnected');
+                document.getElementById('connectBtn').disabled = false;
+                alert('Failed to connect to server. Please try again.');
+            }
+        }
+
+        function disconnect() {
+            if (ws) {
+                reconnectAttempts = maxReconnectAttempts; // Prevent auto-reconnect
+                ws.close(1000, 'User disconnected'); // Normal closure
+                ws = null;
+            }
+        }
+        
+        // Handle page unload
+        window.addEventListener('beforeunload', () => {
+            if (ws) {
+                ws.close();
+            }
+        });
+    </script>
+</body>
+</html>
